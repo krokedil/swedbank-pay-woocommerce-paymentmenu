@@ -373,7 +373,8 @@ class Order extends PaymentDataHelper {
 	 * @return TransactionData
 	 */
 	public function get_transaction_data() {
-		$items = $this->get_formatted_items();
+		// Use the supplied items, e.g. for a partial capture.
+		$items = empty( $this->formatted_items ) ? $this->get_formatted_items() : $this->formatted_items;
 
 		/**
 		 * Filters the payee reference of the transaction.
