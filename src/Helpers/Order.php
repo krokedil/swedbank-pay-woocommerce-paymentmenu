@@ -373,8 +373,7 @@ class Order extends PaymentDataHelper {
 	 * @return TransactionData
 	 */
 	public function get_transaction_data() {
-		$order_items = $this->get_order_items();
-		$items       = $this->get_formatted_items();
+		$items = $this->get_formatted_items();
 
 		/**
 		 * Filters the payee reference of the transaction.
@@ -389,8 +388,11 @@ class Order extends PaymentDataHelper {
 		$transaction_data = ( new TransactionData() )
 			->setAmount( $this->calculate_total_amount( $items ) )
 			->setVatAmount( $this->calculate_vat_amount( $items ) )
-			->setPayeeReference( $payee_reference )
-			->setOrderItems( $order_items );
+			->setPayeeReference( $payee_reference );
+
+		if ( ! $this->gateway->exclude_order_lines ) {
+			$transaction_data->setOrderItems( $this->get_order_items() );
+		}
 
 		if ( $this->order instanceof \WC_Order_Refund ) {
 			$transaction_data->setReceiptReference( $payee_reference );
