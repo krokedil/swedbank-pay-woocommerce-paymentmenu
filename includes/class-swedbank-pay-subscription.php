@@ -213,11 +213,17 @@ class Swedbank_Pay_Subscription {
 
 		$purchase_request = new UnscheduledPurchase( $payment_order_object );
 		$purchase_request->setClient( Swedbank_Pay_Api::get_client() );
-		$purchase_request->setExpands( array( 'paid' ) );
+		$purchase_request->setExpands( array( 'paid', 'failedattempts' ) );
 
 		try {
 			$response_service = $purchase_request->send();
 			LogUtility::log_request( "[SUBSCRIPTION]: customer charged for renewal for order {$order->get_order_number()}", $purchase_request );
+
+			// A declined charge is returned as HTTP 201, so the status must be checked.
+			$body = json_decode( $purchase_request->getClient()->getResponseBody(), true );
+			if ( ! self::is_charge_paid( $body ) ) {
+				return Swedbank_Pay()->system_report()->request( self::get_declined_charge_error( $body ) );
+			}
 
 			return $response_service;
 		} catch ( Exception $e ) {
@@ -253,6 +259,58 @@ class Swedbank_Pay_Subscription {
 				)
 			);
 		}
+	}
+
+	/**
+	 * Whether an UnscheduledPurchase response is paid, with a transaction number.
+	 *
+	 * @param array|null $body The decoded response body.
+	 * @return bool
+	 */
+	private static function is_charge_paid( $body ) {
+		$payment_order = $body['paymentOrder'] ?? array();
+
+		return 'Paid' === ( $payment_order['status'] ?? null ) && ! empty( $payment_order['paid']['number'] );
+	}
+
+	/**
+	 * Build the error for a declined UnscheduledPurchase from its failed attempts.
+	 *
+	 * @param array|null $body The decoded response body.
+	 * @return WP_Error
+	 */
+	private static function get_declined_charge_error( $body ) {
+		$payment_order = $body['paymentOrder'] ?? array();
+		$attempts      = $payment_order['failedAttempts']['failedAttemptList'] ?? array();
+
+		$reasons = array();
+		$types   = array();
+		foreach ( $attempts as $attempt ) {
+			$problem = $attempt['problem'] ?? array();
+			$reason  = trim( ( $problem['title'] ?? '' ) . ' ' . ( $problem['detail'] ?? '' ) );
+			if ( ! empty( $reason ) ) {
+				$reasons[] = $reason;
+			}
+			if ( ! empty( $problem['type'] ) ) {
+				$types[] = $problem['type'];
+			}
+		}
+
+		$status = $payment_order['status'] ?? 'unknown';
+		if ( empty( $reasons ) ) {
+			// translators: %s: Payment order status, e.g. Failed.
+			$reasons[] = sprintf( __( 'the payment was not completed (status: %s).', 'swedbank-pay-payment-menu' ), $status );
+		}
+
+		return new WP_Error(
+			'swedbank_pay_renewal_declined',
+			join( '; ', array_unique( $reasons ) ),
+			array(
+				'status'           => $status,
+				'payment_order_id' => $payment_order['id'] ?? null,
+				'problem_types'    => array_values( array_unique( $types ) ),
+			)
+		);
 	}
 
 	/**
