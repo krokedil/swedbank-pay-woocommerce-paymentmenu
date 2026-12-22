@@ -1,0 +1,17 @@
+{
+    "name": "swedbank-pay/woocommerce-payment-menu-wp-i18n",
+    "description": "Isolated install of wp-cli/i18n-command for generating languages/swedbank-pay-payment-menu.pot. Kept apart from the main composer.json so the plugin's own dependencies stay untouched.",
+    "type": "project",
+    "license": "Apache-2.0",
+    "require": {
+        "php": ">=7.4",
+        "wp-cli/i18n-command": "^2.6"
+    },
+    "config": {
+        "platform": {
+            "php": "7.4"
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
