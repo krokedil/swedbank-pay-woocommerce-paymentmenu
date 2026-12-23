@@ -1,21 +1,17 @@
 'use strict';
 
 const { execSync } = require( 'child_process' );
-const fs           = require( 'fs' );
 
 let gulp       = require( 'gulp' ),
 	rename     = require( 'gulp-rename' ),
-	sass       = require( 'gulp-sass' )( require( 'node-sass' ) ),
-	sourcemaps = require( 'gulp-sourcemaps' ),
+	sass       = require( 'gulp-sass' )( require( 'sass' ) ),
 	cssmin     = require( 'gulp-clean-css' ),
-	uglify     = require( 'gulp-uglify-es' ).default,
-	wpPot      = require( 'gulp-wp-pot' );
+	uglify     = require( 'gulp-uglify-es' ).default;
 
 gulp.task(
 	'css:build',
 	function () {
-		return gulp.src( './assets/css/*.scss' )
-		.pipe( sourcemaps.init() )
+		return gulp.src( './assets/css/*.scss', { sourcemaps: true } )
 		.pipe( sass().on( 'error', sass.logError ) )
 		.pipe( gulp.dest( './assets/css' ) )
 		.pipe( cssmin() )
@@ -26,8 +22,7 @@ gulp.task(
 				}
 			)
 		)
-		.pipe( sourcemaps.write( '.' ) )
-		.pipe( gulp.dest( './assets/css' ) );
+		.pipe( gulp.dest( './assets/css', { sourcemaps: '.' } ) );
 	}
 );
 
@@ -41,8 +36,7 @@ gulp.task(
 gulp.task(
 	'js:build',
 	function () {
-		return gulp.src( ['./assets/js/*.js', '!./assets/js/*.min.js'] )
-		.pipe( sourcemaps.init() )
+		return gulp.src( ['./assets/js/*.js', '!./assets/js/*.min.js'], { sourcemaps: true } )
 		.pipe( uglify() )
 		.pipe(
 			rename(
@@ -51,8 +45,7 @@ gulp.task(
 				}
 			)
 		)
-		.pipe( sourcemaps.write( '.' ) )
-		.pipe( gulp.dest( './assets/js' ) );
+		.pipe( gulp.dest( './assets/js', { sourcemaps: '.' } ) );
 	}
 );
 
@@ -146,48 +139,28 @@ gulp.task(
 
 gulp.task(
 	'i18n:pot',
-	function () {
-		return gulp.src( ['./*.php', './src/**/*.php', './includes/**/*.php'] )
-		.pipe(
-			wpPot(
-				{
-					domain: 'swedbank-pay-payment-menu',
-					package: 'Swedbank Pay WooCommerce Payment Menu',
-					bugReport: 'https://github.com/SwedbankPay/swedbank-pay-woocommerce-paymentmenu/issues',
-					lastTranslator: 'Swedbank Pay',
-					team: 'Swedbank Pay',
-				}
-			)
-		)
-		.pipe( gulp.dest( './languages/swedbank-pay-payment-menu.pot' ) );
-	}
-);
-
-gulp.task(
-	'i18n:po',
 	function (done) {
-		const pot   = './languages/swedbank-pay-payment-menu.pot';
-		const files = fs.readdirSync( './languages' ).filter( f => f.endsWith( '.po' ) );
+		// WP-CLI's i18n command, installed in isolation under tools/wp-i18n.
+		execSync( 'composer install --working-dir=tools/wp-i18n --no-interaction --quiet', { stdio: 'inherit' } );
 
-		files.forEach(
-			function (file) {
-				execSync( `msgmerge --update --backup=none ./languages/${file} ${pot}` );
+		const headers = JSON.stringify(
+			{
+				'Report-Msgid-Bugs-To': 'https://github.com/SwedbankPay/swedbank-pay-woocommerce-paymentmenu/issues',
+				'Last-Translator': 'Swedbank Pay',
+				'Language-Team': 'Swedbank Pay',
 			}
 		);
-		done();
-	}
-);
 
-gulp.task(
-	'i18n:mo',
-	function (done) {
-		const files = fs.readdirSync( './languages' ).filter( f => f.endsWith( '.po' ) );
-
-		files.forEach(
-			function (file) {
-				const base = file.replace( '.po', '' );
-				execSync( `msgfmt ./languages/${file} -o ./languages/${base}.mo` );
-			}
+		execSync(
+			[
+				'tools/wp-i18n/vendor/bin/wp i18n make-pot . languages/swedbank-pay-payment-menu.pot',
+				'--slug=swedbank-pay-payment-menu',
+				'--domain=swedbank-pay-payment-menu',
+				'--include=swedbank-pay-payment-menu.php,src,includes,templates',
+				'--skip-js --skip-block-json --skip-theme-json --skip-blade',
+				`--headers='${headers}'`,
+			].join( ' ' ),
+			{ stdio: 'inherit' }
 		);
 		done();
 	}
@@ -195,7 +168,7 @@ gulp.task(
 
 gulp.task(
 	'i18n:build',
-	gulp.series( 'i18n:pot', 'i18n:po', 'i18n:mo' )
+	gulp.series( 'i18n:pot' )
 );
 
 gulp.task(
